@@ -7,24 +7,17 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1b1e26;
     font-family:-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-  #app { position:fixed; inset:0; }
-  canvas { display:block; touch-action:none; }
-  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; gap:8px;
-    justify-content:center; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); z-index:5; }
+  #msg { position:fixed; top:14px; left:0; right:0; text-align:center; color:#cfd6e4; font-size:14px; z-index:50;
+    pointer-events:none; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+  #bar { position:fixed; top:44px; left:0; right:0; display:flex; flex-wrap:wrap; gap:8px;
+    justify-content:center; padding:0 10px; z-index:50; }
   #bar button { border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.08); color:#fff;
     font-size:14px; padding:8px 14px; border-radius:999px; cursor:pointer; backdrop-filter:blur(6px); }
   #bar button.on { background:#4c8dff; border-color:#4c8dff; }
-  #msg { position:fixed; top:14px; left:0; right:0; text-align:center; color:#cfd6e4; font-size:14px; z-index:5;
-    pointer-events:none; text-shadow:0 1px 4px rgba(0,0,0,.6); }
-  #dbg { position:fixed; top:44px; left:8px; right:8px; color:#9fe870; font-size:11px; line-height:1.5;
-    font-family:ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; word-break:break-all;
-    z-index:9; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.8); }
 </style>
 </head>
 <body>
-<div id="app"></div>
 <div id="msg">加载中…</div>
-<div id="dbg"></div>
 <div id="bar">
   <button id="bTalk">说话</button>
   <button data-motion="Nod">点头</button>
@@ -35,107 +28,81 @@
   <button data-expr="Surprised">惊讶</button>
 </div>
 
-<script src="live2dcubismcore.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.2/dist/browser/pixi.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/oh-my-live2d@0.19.3/dist/index.min.js"></script>
 <script>
-const dbgEl = document.getElementById('dbg');
-function dbg(s) { dbgEl.textContent += s + '\n'; }
-window.addEventListener('error', e => dbg('ERR: ' + (e.message || e.type)));
-window.addEventListener('unhandledrejection', e => dbg('REJ: ' + (e.reason && e.reason.message || e.reason)));
-(async () => {
-  const msg = document.getElementById('msg');
-  const app = new PIXI.Application({
-    view: document.createElement('canvas'),
-    resizeTo: window, backgroundAlpha: 0, antialias: true,
+(function () {
+  var msg = document.getElementById('msg');
+  var S = Math.floor(Math.min(window.innerWidth * 0.94, window.innerHeight * 0.78));
+  if (S < 220) S = 220;
+  var oml2d = OML2D.loadOml2d({
+    dockedPosition: 'right',
+    mobileDisplay: true,
+    models: [{
+      path: 'avatar.model3.json',
+      scale: +(S * 0.86 / 1600).toFixed(4),
+      position: [0, 12],
+      stageStyle: { width: S, height: S },
+      mobileScale: +(S * 0.86 / 1600).toFixed(4),
+      mobilePosition: [0, 12],
+      mobileStageStyle: { width: S, height: S },
+      motionPreloadStrategy: 'ALL'
+    }]
   });
-  document.getElementById('app').appendChild(app.view);
-  app.renderer.backgroundColor = 0x1b1e26;
-  dbg('renderer.type=' + app.renderer.type + ' (1=WEBGL,2=CANVAS)');
-  dbg('PIXI ' + PIXI.VERSION + ' live2d ok=' + !!(PIXI.live2d && PIXI.live2d.Live2DModel));
 
-  let model;
-  try {
-    model = await PIXI.live2d.Live2DModel.from('avatar.model3.json', { autoInteract: false });
-  } catch (e) {
-    msg.textContent = '模型加载失败：' + e.message;
-    dbg('LOAD FAIL: ' + e.message);
-    return;
+  var model = null;
+  function grab() {
+    try { model = (oml2d.models && oml2d.models.model) || model; } catch (e) {}
+    return model;
   }
-  app.stage.addChild(model);
+  oml2d.onLoad(function (status) {
+    if (status === 'success') {
+      grab();
+      msg.textContent = '点一点、摸一摸，头会跟着动';
+    } else if (status === 'fail') {
+      msg.textContent = '模型加载失败，刷新试试';
+    }
+  });
+  // 兜底：onLoad 之后再多抓几次
+  var tries = 0;
+  var grabTimer = setInterval(function () {
+    if (grab() || ++tries > 20) clearInterval(grabTimer);
+  }, 500);
 
-  const im = model.internalModel || {};
-  dbg('model.width=' + model.width + ' height=' + model.height);
-  dbg('orig=' + im.originalWidth + 'x' + im.originalHeight + ' ppu=' + im.pixelsPerUnit);
-  try { dbg('textures=' + JSON.stringify(im.settings.textures)); } catch (e) {}
-  dbg('canvas=' + app.view.width + 'x' + app.view.height + ' screen=' + app.screen.width + 'x' + app.screen.height);
-
-  function layout() {
-    const w = app.screen.width, h = app.screen.height;
-    const MW = im.originalWidth || model.width || 1600;
-    const MH = im.originalHeight || model.height || 1600;
-    const s = Math.min(w / MW, h / MH) * 0.98;
-    model.scale.set(s);
-    model.x = w / 2; model.y = h / 2;
-    model.anchor.set(0.5, 0.5);
-    return s;
+  function finished() {
+    var m = grab(); if (!m) return true;
+    try { return m.internalModel.motionManager.isFinished(); } catch (e) { return true; }
   }
-  const s0 = layout();
-  dbg('scale=' + s0 + ' pos=' + model.x + ',' + model.y);
-  window.addEventListener('resize', layout);
+  function playMotion(name) {
+    var m = grab(); if (!m) return;
+    try { m.motion(name); } catch (e) {}
+  }
+  var talking = false;
 
-  const mm = () => model.internalModel.motionManager;
-  const finished = () => { try { return mm().isFinished(); } catch (e) { return true; } };
-  let talking = false;
-
-  function playIdle() { model.motion('Idle').catch(() => {}); }
-  playIdle();
-  msg.textContent = '点一点、摸一摸，头会跟着动';
-
-  setTimeout(() => {
-    try {
-      const px = app.renderer.extract.pixels();
-      let n = 0;
-      for (let i = 3; i < px.length; i += 4) if (px[i] > 0) n++;
-      dbg('drawnAlphaPixels=' + n + ' / ' + (px.length / 4));
-    } catch (e) { dbg('extract fail: ' + e.message); }
-    dbg('later: width=' + model.width + ' height=' + model.height + ' scale=' + model.scale.x + ' visible=' + model.visible + ' alpha=' + model.alpha + ' renderable=' + model.renderable);
-  }, 3000);
-
-  // 眨眼：定时播放模型自带的 Blink 动作
+  // 眨眼 + 说话循环
   (function blinkLoop() {
-    setTimeout(() => {
-      if (!talking && finished()) model.motion('Blink').catch(() => {});
+    setTimeout(function () {
+      if (!talking && finished()) playMotion('Blink');
       blinkLoop();
     }, 2400 + Math.random() * 2000);
   })();
-
-  // 动作播完后回 Idle / 继续说话
-  setInterval(() => {
-    if (finished()) {
-      if (talking) model.motion('Talk').catch(() => {});
-      else playIdle();
-    }
+  setInterval(function () {
+    if (talking && finished()) playMotion('Talk');
   }, 800);
 
-  // 视线跟随手指/鼠标
-  const el = app.view;
-  function focusAt(x, y) { try { model.focus(x, y); } catch (e) {} }
-  el.addEventListener('pointermove', e => focusAt(e.clientX, e.clientY));
-  el.addEventListener('pointerdown', e => focusAt(e.clientX, e.clientY));
-
-  document.querySelectorAll('[data-motion]').forEach(b => {
-    b.addEventListener('click', () => model.motion(b.dataset.motion).catch(() => {}));
+  document.querySelectorAll('[data-motion]').forEach(function (b) {
+    b.addEventListener('click', function () { playMotion(b.dataset.motion); });
   });
-  document.querySelectorAll('[data-expr]').forEach(b => {
-    b.addEventListener('click', () => model.expression(b.dataset.expr).catch(() => {}));
+  document.querySelectorAll('[data-expr]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = grab(); if (!m) return;
+      try { m.expression(b.dataset.expr); } catch (e) {}
+    });
   });
-  const bTalk = document.getElementById('bTalk');
-  bTalk.addEventListener('click', () => {
+  var bTalk = document.getElementById('bTalk');
+  bTalk.addEventListener('click', function () {
     talking = !talking;
     bTalk.classList.toggle('on', talking);
-    if (talking) model.motion('Talk').catch(() => {});
-    else playIdle();
+    if (talking) playMotion('Talk');
   });
 })();
 </script>
