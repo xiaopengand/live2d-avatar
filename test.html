@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oml2d test</title>
+<style>html,body{margin:0;height:100%;background:#1b1e26;}</style>
+</head>
+<body>
+<script src="https://registry.npmmirror.com/oh-my-live2d/latest/files/dist/index.min.js"></script>
+<script>
+OML2D.loadOml2d({
+  dockedPosition: 'right',
+  mobileDisplay: true,
+  models: [
+    {
+      path: 'avatar.model3.json',
+      scale: 0.16,
+      position: [0, 0],
+      stageStyle: { width: 280, height: 280 },
+      motionPreloadStrategy: 'ALL'
+    }
+  ]
+});
+</script>
+</body>
+</html>
