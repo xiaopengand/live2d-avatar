@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Live2D 头像</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1b1e26;
+    font-family:-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; touch-action:none; }
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; gap:8px;
+    justify-content:center; padding:10px 10px calc(10px + env(safe-area-inset-bottom)); z-index:5; }
+  #bar button { border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.08); color:#fff;
+    font-size:14px; padding:8px 14px; border-radius:999px; cursor:pointer; backdrop-filter:blur(6px); }
+  #bar button.on { background:#4c8dff; border-color:#4c8dff; }
+  #msg { position:fixed; top:14px; left:0; right:0; text-align:center; color:#cfd6e4; font-size:14px; z-index:5;
+    pointer-events:none; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="msg">加载中…</div>
+<div id="bar">
+  <button id="bTalk">说话</button>
+  <button data-motion="Nod">点头</button>
+  <button data-motion="Shake">摇头</button>
+  <button data-expr="Smile">微笑</button>
+  <button data-expr="Sad">难过</button>
+  <button data-expr="Angry">生气</button>
+  <button data-expr="Surprised">惊讶</button>
+</div>
+
+<script src="live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.2/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script>
+(async () => {
+  const msg = document.getElementById('msg');
+  const app = new PIXI.Application({
+    view: document.createElement('canvas'),
+    resizeTo: window, backgroundAlpha: 0, antialias: true,
+  });
+  document.getElementById('app').appendChild(app.view);
+  app.renderer.backgroundColor = 0x1b1e26;
+
+  let model;
+  try {
+    model = await PIXI.live2d.Live2DModel.from('avatar.model3.json', { autoInteract: false });
+  } catch (e) {
+    msg.textContent = '模型加载失败：' + e.message;
+    return;
+  }
+  app.stage.addChild(model);
+
+  function layout() {
+    const w = app.screen.width, h = app.screen.height;
+    const s = Math.min(w / model.width, h / model.height) * 0.98;
+    model.scale.set(s);
+    model.x = w / 2; model.y = h / 2;
+    model.anchor.set(0.5, 0.5);
+  }
+  layout();
+  window.addEventListener('resize', layout);
+
+  const mm = () => model.internalModel.motionManager;
+  const finished = () => { try { return mm().isFinished(); } catch (e) { return true; } };
+  let talking = false;
+
+  function playIdle() { model.motion('Idle').catch(() => {}); }
+  playIdle();
+  msg.textContent = '点一点、摸一摸，头会跟着动';
+
+  // 眨眼：定时播放模型自带的 Blink 动作
+  (function blinkLoop() {
+    setTimeout(() => {
+      if (!talking && finished()) model.motion('Blink').catch(() => {});
+      blinkLoop();
+    }, 2400 + Math.random() * 2000);
+  })();
+
+  // 动作播完后回 Idle / 继续说话
+  setInterval(() => {
+    if (finished()) {
+      if (talking) model.motion('Talk').catch(() => {});
+      else playIdle();
+    }
+  }, 800);
+
+  // 视线跟随手指/鼠标
+  const el = app.view;
+  function focusAt(x, y) { try { model.focus(x, y); } catch (e) {} }
+  el.addEventListener('pointermove', e => focusAt(e.clientX, e.clientY));
+  el.addEventListener('pointerdown', e => focusAt(e.clientX, e.clientY));
+
+  document.querySelectorAll('[data-motion]').forEach(b => {
+    b.addEventListener('click', () => model.motion(b.dataset.motion).catch(() => {}));
+  });
+  document.querySelectorAll('[data-expr]').forEach(b => {
+    b.addEventListener('click', () => model.expression(b.dataset.expr).catch(() => {}));
+  });
+  const bTalk = document.getElementById('bTalk');
+  bTalk.addEventListener('click', () => {
+    talking = !talking;
+    bTalk.classList.toggle('on', talking);
+    if (talking) model.motion('Talk').catch(() => {});
+    else playIdle();
+  });
+})();
+</script>
+</body>
+</html>
