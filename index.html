@@ -37,13 +37,18 @@
   var oml2d = OML2D.loadOml2d({
     dockedPosition: 'right',
     mobileDisplay: true,
+    menus: {
+      items: function (items) {
+        return items.filter(function (i) { return i.id === 'Rest'; });
+      }
+    },
     models: [{
       path: 'avatar.model3.json',
-      scale: +(S * 0.86 / 1600).toFixed(4),
-      position: [0, 12],
+      scale: +(S * 0.8 / 1600).toFixed(4),
+      position: [0, 22],
       stageStyle: { width: S, height: S },
-      mobileScale: +(S * 0.86 / 1600).toFixed(4),
-      mobilePosition: [0, 12],
+      mobileScale: +(S * 0.8 / 1600).toFixed(4),
+      mobilePosition: [0, 22],
       mobileStageStyle: { width: S, height: S },
       motionPreloadStrategy: 'ALL'
     }]
